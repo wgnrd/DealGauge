@@ -1,7 +1,6 @@
 import { analyzeListing } from '../lib/compare';
 import {
   clearAllListings,
-  countListings,
   deleteListing,
   getListing,
   loadListings,

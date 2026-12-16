@@ -1,4 +1,5 @@
 import { canonicalizeUrl } from '../lib/parse';
+import { confidenceLevel, formatEur, formatPercent } from '../lib/format';
 import {
   buildDetailListing,
   extractSearchListings,
@@ -28,18 +29,17 @@ async function capture(): Promise<void> {
   }
 }
 
-function formatEur(value: number | null): string {
-  if (value === null || !Number.isFinite(value)) return '—';
-  return new Intl.NumberFormat('de-AT', {
-    style: 'currency',
-    currency: 'EUR',
-    maximumFractionDigits: 0,
-  }).format(value);
+function escapeHtml(value: unknown): string {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
-function formatPercent(value: number | null): string {
-  if (value === null || !Number.isFinite(value)) return '—';
-  return `${(value * 100).toFixed(1)}%`;
+function safeHref(url: string | null | undefined): string {
+  return escapeHtml(url && url.startsWith('https://www.willhaben.at/') ? url : '#');
 }
 
 function serializeAnalysisFilters(filters: AnalysisFilters): string {
@@ -146,8 +146,7 @@ function renderPanel(data: {
   confidence: string;
 }): void {
   const notEnough = !data.analysis || data.analysis.not_enough_data;
-  const comparables =
-    data.analysis?.comparables?.filter((comp) => canonicalizeUrl(comp.url) !== canonicalizeUrl(data.url)) ?? [];
+  const comparables = data.analysis?.comparables ?? [];
   const cheaperAlternatives = comparables.filter(
     (comp) => comp.price_eur !== null && data.price_eur !== null && comp.price_eur < data.price_eur,
   );
@@ -158,7 +157,6 @@ function renderPanel(data: {
   const root = ensurePanelRoot();
   root.innerHTML = `
     <style>
-      @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;600&display=swap');
       :host { all: initial; }
       .panel {
         font-family: "Manrope", "Segoe UI", system-ui, sans-serif;
@@ -244,7 +242,7 @@ function renderPanel(data: {
           <img src="${browser.runtime.getURL('/icon/128.png')}" alt="DealGauge" />
           <div>
             <div class="title">DealGauge</div>
-          <div class="subtitle">${data.title ?? 'Anzeige'}</div>
+          <div class="subtitle">${escapeHtml(data.title ?? 'Anzeige')}</div>
           </div>
         </div>
         <button class="close" aria-label="Schließen">×</button>
@@ -257,22 +255,22 @@ function renderPanel(data: {
           }</button>
         </div>
         <div class="details-body">
-        <div class="row"><span class="label">Marke</span><span>${data.brand ?? '—'}</span></div>
-        <div class="row"><span class="label">Modell</span><span>${data.model ?? '—'}</span></div>
-        <div class="row"><span class="label">Ausstattung</span><span>${data.trim ?? '—'}</span></div>
-          <div class="row"><span class="label">PS</span><span>${data.ps ? data.ps + ' PS' : '—'}</span></div>
-          <div class="row"><span class="label">Erstzulassung</span><span>${data.erstzulassung ?? '—'}</span></div>
-          <div class="row"><span class="label">Treibstoff</span><span>${data.fuel ?? '—'}</span></div>
-          <div class="row"><span class="label">Antrieb</span><span>${data.drivetrain ?? '—'}</span></div>
-          <div class="row"><span class="label">Getriebeart</span><span>${data.transmission ?? '—'}</span></div>
+        <div class="row"><span class="label">Marke</span><span>${escapeHtml(data.brand ?? '—')}</span></div>
+        <div class="row"><span class="label">Modell</span><span>${escapeHtml(data.model ?? '—')}</span></div>
+        <div class="row"><span class="label">Ausstattung</span><span>${escapeHtml(data.trim ?? '—')}</span></div>
+          <div class="row"><span class="label">PS</span><span>${data.ps ? escapeHtml(data.ps) + ' PS' : '—'}</span></div>
+          <div class="row"><span class="label">Erstzulassung</span><span>${escapeHtml(data.erstzulassung ?? '—')}</span></div>
+          <div class="row"><span class="label">Treibstoff</span><span>${escapeHtml(data.fuel ?? '—')}</span></div>
+          <div class="row"><span class="label">Antrieb</span><span>${escapeHtml(data.drivetrain ?? '—')}</span></div>
+          <div class="row"><span class="label">Getriebeart</span><span>${escapeHtml(data.transmission ?? '—')}</span></div>
         </div>
       </div>
       <div class="divider"></div>
       <div class="card">
         <div class="section-title">Datenanalyse</div>
         <div class="row"><span class="label">Vergleichbare Anzeigen</span><span>${data.analysis?.comparables_count ?? 0}</span></div>
-        <div class="row"><span class="label">Datenbasis</span><span>${data.confidence} (${data.analysis?.comparables_count ?? 0})</span></div>
-        <div class="row"><span class="label">Zuletzt erfasst</span><span class="muted">${data.last_captured ?? '—'}</span></div>
+        <div class="row"><span class="label">Datenbasis</span><span>${escapeHtml(data.confidence)} (${data.analysis?.comparables_count ?? 0})</span></div>
+        <div class="row"><span class="label">Zuletzt erfasst</span><span class="muted">${escapeHtml(data.last_captured ?? '—')}</span></div>
         ${
           notEnough
             ? `<div class="note">Nicht genug Daten (mind. 10 vergleichbare Anzeigen nötig).</div>`
@@ -282,7 +280,7 @@ function renderPanel(data: {
               )}</span></div>
               <div class="row"><span class="label">Abweichung</span><span>${formatEur(
                 data.analysis?.diff_eur ?? null,
-              )} (${formatPercent(data.analysis?.diff_pct ?? null)})</span></div>
+              )} (${formatPercent(data.analysis?.deal_score ?? null)})</span></div>
               <div class="score"><span>Angebots-Score</span><span class="${
                 (data.analysis?.deal_score ?? 0) >= 0 ? 'pos' : 'neg'
               }">${formatPercent(data.analysis?.deal_score ?? null)}</span></div>
@@ -299,11 +297,11 @@ function renderPanel(data: {
                 ${comparables
                   .map(
                     (comp) =>
-                      `<li><span class="comp-price"><a href="${comp.url}" target="_blank" rel="noreferrer">${formatEur(
+                      `<li><span class="comp-price"><a href="${safeHref(comp.url)}" target="_blank" rel="noreferrer">${formatEur(
                         comp.price_eur,
-                      )}</a></span><span class="comp-meta">${comp.year ?? '—'} · ${
-                        comp.mileage_km ? comp.mileage_km.toLocaleString('de-AT') + ' km' : '—'
-                      } · ${comp.ps ? comp.ps + ' PS' : '—'}<span class="last-viewed">${
+                      )}</a></span><span class="comp-meta">${escapeHtml(comp.year ?? '—')} · ${
+                        comp.mileage_km ? escapeHtml(comp.mileage_km.toLocaleString('de-AT')) + ' km' : '—'
+                      } · ${comp.ps ? escapeHtml(comp.ps) + ' PS' : '—'}<span class="last-viewed">${
                         comp.captured_at
                           ? `Zuletzt gesehen ${new Date(comp.captured_at).toLocaleString('de-AT', {
                               dateStyle: 'medium',
@@ -329,11 +327,11 @@ function renderPanel(data: {
                   .slice(0, 5)
                   .map(
                     (comp) =>
-                      `<li><span class="comp-price"><a href="${comp.url}" target="_blank" rel="noreferrer">${formatEur(
+                      `<li><span class="comp-price"><a href="${safeHref(comp.url)}" target="_blank" rel="noreferrer">${formatEur(
                         comp.price_eur,
-                      )}</a></span><span class="comp-meta">${comp.year ?? '—'} · ${
-                        comp.mileage_km ? comp.mileage_km.toLocaleString('de-AT') + ' km' : '—'
-                      } · ${comp.ps ? comp.ps + ' PS' : '—'}<span class="last-viewed">${
+                      )}</a></span><span class="comp-meta">${escapeHtml(comp.year ?? '—')} · ${
+                        comp.mileage_km ? escapeHtml(comp.mileage_km.toLocaleString('de-AT')) + ' km' : '—'
+                      } · ${comp.ps ? escapeHtml(comp.ps) + ' PS' : '—'}<span class="last-viewed">${
                         comp.captured_at
                           ? `Zuletzt gesehen ${new Date(comp.captured_at).toLocaleString('de-AT', {
                               dateStyle: 'medium',
@@ -581,7 +579,6 @@ async function renderBadgesForSearch(): Promise<void> {
       deal_score: number | null;
       not_enough_data: boolean;
       expected_price: number | null;
-      diff_pct: number | null;
       comparables_count: number;
     }
   >();
@@ -590,7 +587,6 @@ async function renderBadgesForSearch(): Promise<void> {
       deal_score: entry.analysis?.deal_score ?? null,
       not_enough_data: entry.analysis?.not_enough_data ?? true,
       expected_price: entry.analysis?.expected_price ?? null,
-      diff_pct: entry.analysis?.diff_pct ?? null,
       comparables_count: entry.analysis?.comparables_count ?? 0,
     });
   }
@@ -608,7 +604,7 @@ async function renderBadgesForSearch(): Promise<void> {
     badge.textContent = label;
     if (analysis) {
       const expected = formatEur(analysis.expected_price ?? null);
-      const diff = formatPercent(analysis.diff_pct ?? null);
+      const diff = formatPercent(analysis.deal_score ?? null);
       badge.setAttribute(
         'data-tooltip',
         `Erwartet: ${expected}\nAbw.: ${diff}\nVergl.: ${analysis.comparables_count}`,
@@ -648,6 +644,9 @@ function observeListingChanges(): void {
 function observeDetailBadgeChanges(): void {
   if (detailBadgeObserver || !isDetailPage()) return;
   detailBadgeObserver = new MutationObserver((mutations) => {
+    // Our own badge insertion is a mutation too; without this check it re-renders forever.
+    const badge = document.querySelector('[data-dealgauge-detail-badge="true"]');
+    if (badge?.getAttribute('data-dealgauge-url') === canonicalizeUrl(location.href)) return;
     for (const mutation of mutations) {
       if (mutation.addedNodes.length > 0) {
         renderDetailPriceBadge();
@@ -704,13 +703,14 @@ async function renderDetailPriceBadge(): Promise<void> {
   const analysis = response.analysis;
   const badge = document.createElement('span');
   badge.setAttribute('data-dealgauge-detail-badge', 'true');
+  badge.setAttribute('data-dealgauge-url', id);
   const { label, className } = getBadgeLabel(analysis?.deal_score ?? null, analysis?.not_enough_data ?? true);
   badge.className = `dealgauge-badge ${className}`;
   badge.style.marginLeft = '10px';
   badge.style.whiteSpace = 'nowrap';
   badge.textContent = label;
   const expected = formatEur(analysis.expected_price ?? null);
-  const diff = formatPercent(analysis.diff_pct ?? null);
+  const diff = formatPercent(analysis.deal_score ?? null);
   badge.setAttribute('data-tooltip', `Erwartet: ${expected}\nAbw.: ${diff}\nVergl.: ${analysis.comparables_count}`);
   if (labelEl) {
     const container = (
@@ -738,11 +738,11 @@ async function renderPanelForDetail(): Promise<void> {
   const response = await browser.runtime.sendMessage({ type: 'get_analysis', id, filters: currentAnalysisFilters });
   const countResponse = await browser.runtime.sendMessage({ type: 'get_count' });
   if (!response?.listing) return;
-  const comps = response.analysis?.comparables_count ?? 0;
-  const hasYear = !!response.listing.year;
-  const hasMileage = !!response.listing.mileage_km;
-  const confidence =
-    comps >= 25 && hasYear && hasMileage ? 'Hoch' : comps >= 10 && (hasYear || hasMileage) ? 'Mittel' : 'Niedrig';
+  const confidence = confidenceLevel(
+    response.analysis?.comparables_count ?? 0,
+    !!response.listing.year,
+    !!response.listing.mileage_km,
+  );
   renderPanel({
     url: response.listing.url,
     title: response.listing.title,

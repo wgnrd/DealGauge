@@ -7,7 +7,7 @@ export default defineConfig({
   manifest: {
     name: 'DealGauge for Willhaben',
     description: 'Evaluate used car deals on willhaben.at based on pages you view.',
-    permissions: ['storage', 'tabs'],
+    permissions: ['storage', 'unlimitedStorage', 'tabs'],
     host_permissions: ['https://www.willhaben.at/*'],
     icons: {
       16: 'icon/16.png',
