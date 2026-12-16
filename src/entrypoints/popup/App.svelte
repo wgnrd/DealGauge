@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { loadAnalysisFilters, saveAnalysisFilters } from '../../lib/analysisFilters';
   import { defaultAnalysisFilters } from '../../lib/types';
   import type { Analysis, AnalysisFilters, Listing } from '../../lib/types';
   import { canonicalizeUrl } from '../../lib/parse';
@@ -11,7 +12,6 @@
   let isDetailPage = false;
   let datasetLastCaptured: string | null = null;
   let pruneDays = 30;
-  const ANALYSIS_FILTERS_STORAGE_KEY = 'dealgauge_analysis_filters_v1';
   const FILTERS_COLLAPSED_STORAGE_KEY = 'dealgauge_popup_filters_collapsed_v1';
   let analysisFilters: AnalysisFilters = defaultAnalysisFilters();
   let filtersCollapsed = true;
@@ -74,30 +74,8 @@
     return analysis.comparables.filter((comp) => !isSameListing(comp, listing));
   }
 
-  function sanitizeAnalysisFilters(filters: Partial<AnalysisFilters> | null | undefined): AnalysisFilters {
-    const defaults = defaultAnalysisFilters();
-    if (!filters) return defaults;
-    return {
-      matchFuel: filters.matchFuel === true,
-      matchDrivetrain: filters.matchDrivetrain === true,
-      matchTransmission: filters.matchTransmission === true,
-    };
-  }
-
-  async function loadAnalysisFilters(): Promise<void> {
-    const stored = await browser.storage.local.get(ANALYSIS_FILTERS_STORAGE_KEY);
-    analysisFilters = sanitizeAnalysisFilters(stored?.[ANALYSIS_FILTERS_STORAGE_KEY] as Partial<AnalysisFilters> | undefined);
-  }
-
-  async function saveAnalysisFilters(): Promise<void> {
-    analysisFilters = sanitizeAnalysisFilters(analysisFilters);
-    await browser.storage.local.set({
-      [ANALYSIS_FILTERS_STORAGE_KEY]: analysisFilters,
-    });
-  }
-
   async function onFilterChange(): Promise<void> {
-    await saveAnalysisFilters();
+    analysisFilters = await saveAnalysisFilters(analysisFilters);
     await loadData();
   }
 
@@ -196,7 +174,7 @@
   }
 
   async function loadData() {
-    await loadAnalysisFilters();
+    analysisFilters = await loadAnalysisFilters();
     const countResponse = await browser.runtime.sendMessage({ type: 'get_count' });
     totalCount = countResponse?.count ?? 0;
     datasetLastCaptured = countResponse?.last_captured ?? null;

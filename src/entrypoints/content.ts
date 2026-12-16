@@ -1,265 +1,19 @@
-import { classifyFromTitle } from '../lib/classify';
+import { canonicalizeUrl } from '../lib/parse';
 import {
-  canonicalizeUrl,
-  extractTextCandidates,
-  nowIso,
-  parseMileageKm,
-  parsePowerPs,
-  parsePriceEur,
-  parseYear,
-  normalizeText,
-} from '../lib/parse';
+  buildDetailListing,
+  extractSearchListings,
+  findDetailPriceElement,
+  findPriceElement,
+  findSearchCards,
+  isDetailPage,
+  isWillhaben,
+} from '../lib/willhaben';
+import { loadAnalysisFilters, saveAnalysisFilters as storeAnalysisFilters } from '../lib/analysisFilters';
 import { defaultAnalysisFilters } from '../lib/types';
 import type { Analysis, AnalysisFilters, Listing } from '../lib/types';
 
 type CaptureMessage = { type: 'capture_now' };
-const ANALYSIS_FILTERS_STORAGE_KEY = 'dealgauge_analysis_filters_v1';
 
-function isDetailPage(): boolean {
-  return location.pathname.startsWith('/iad/') && location.pathname.includes('/d/');
-}
-
-function isWillhaben(): boolean {
-  return location.hostname === 'www.willhaben.at';
-}
-
-function extractTitleFromDetail(): string | null {
-  const h1 = document.querySelector('h1');
-  if (h1?.textContent) return h1.textContent.trim();
-  const candidates = extractTextCandidates(document, '[data-testid*="title"], [class*="title"]');
-  return candidates[0] ?? null;
-}
-
-function extractPriceFromDetail(): number | null {
-  const priceCandidates = extractTextCandidates(document, '[data-testid*="price"], [class*="price"]');
-  for (const candidate of priceCandidates) {
-    const price = parsePriceEur(candidate);
-    if (price) return price;
-  }
-  const bodyText = document.body?.innerText ?? '';
-  return parsePriceEur(bodyText);
-}
-
-function findBasisdatenRoot(): Element | null {
-  const headings = Array.from(document.querySelectorAll('h2, h3, h4'));
-  for (const heading of headings) {
-    const text = normalizeText(heading.textContent);
-    if (!text || !text.includes('basisdaten')) continue;
-    let sibling = heading.nextElementSibling;
-    while (sibling) {
-      if (sibling.querySelector('[data-testid="attribute-item"]')) return sibling;
-      sibling = sibling.nextElementSibling;
-    }
-    const parent = heading.parentElement;
-    if (parent && parent.querySelector('[data-testid="attribute-item"]')) return parent;
-  }
-  return null;
-}
-
-function extractBasisdatenValue(root: ParentNode, label: string): string | null {
-  const items = Array.from(root.querySelectorAll('[data-testid="attribute-item"]'));
-  for (const item of items) {
-    const title = item.querySelector('[data-testid="attribute-title"]')?.textContent ?? '';
-    const value = item.querySelector('[data-testid="attribute-value"]')?.textContent ?? '';
-    if (!title || !value) continue;
-    if (normalizeText(title).includes(label)) return value.trim();
-  }
-  return null;
-}
-
-function extractDetailSpecs(): {
-  year: number | null;
-  mileage_km: number | null;
-  ps: number | null;
-  erstzulassung: string | null;
-  fuel: string | null;
-  drivetrain: string | null;
-  transmission: string | null;
-} {
-  const text = document.body?.innerText ?? '';
-  const basisdatenRoot = findBasisdatenRoot();
-  const erstzulassung = basisdatenRoot ? extractBasisdatenValue(basisdatenRoot, 'erstzulassung') : null;
-  const fuel = basisdatenRoot ? extractBasisdatenValue(basisdatenRoot, 'treibstoff') : null;
-  const drivetrain = basisdatenRoot ? extractBasisdatenValue(basisdatenRoot, 'antrieb') : null;
-  const transmission = basisdatenRoot ? extractBasisdatenValue(basisdatenRoot, 'getriebeart') : null;
-  const yearFromBasis = erstzulassung ? parseYear(erstzulassung) : null;
-  return {
-    year: yearFromBasis ?? parseYear(text),
-    mileage_km: parseMileageKm(text),
-    ps: parsePowerPs(text),
-    erstzulassung,
-    fuel,
-    drivetrain,
-    transmission,
-  };
-}
-
-function buildDetailListing(): Listing | null {
-  if (!isWillhaben() || !isDetailPage()) return null;
-  const url = canonicalizeUrl(location.href);
-  const capturedAt = nowIso();
-  const title = extractTitleFromDetail();
-  const price = extractPriceFromDetail();
-  const { year, mileage_km, ps, erstzulassung, fuel, drivetrain, transmission } = extractDetailSpecs();
-  const classified = classifyFromTitle(title);
-  return {
-    id: url,
-    url,
-    title,
-    price_eur: price,
-    price_history: price !== null ? [{ price_eur: price, captured_at: capturedAt }] : [],
-    brand: classified.brand,
-    model: classified.model,
-    trim: classified.trim,
-    year,
-    mileage_km,
-    ps,
-    erstzulassung,
-    fuel,
-    drivetrain,
-    transmission,
-    captured_at: capturedAt,
-    source: 'detail',
-  };
-}
-
-function extractCardTitle(card: Element): string | null {
-  const titleCandidate =
-    (card.querySelector('h2, h3, [data-testid*="title"]') as HTMLElement | null)?.innerText ??
-    (card.querySelector('a[href*="/iad/"]') as HTMLElement | null)?.innerText ??
-    card.textContent;
-  return titleCandidate ? titleCandidate.trim() : null;
-}
-
-function extractCardPrice(card: Element): number | null {
-  const priceCandidate =
-    (card.querySelector('[data-testid*="price"], [class*="price"]') as HTMLElement | null)?.innerText ??
-    card.textContent;
-  return parsePriceEur(priceCandidate ?? null);
-}
-
-function extractCardTeaserAttributes(card: Element): Array<{ value: string; label: string }> {
-  const rows = Array.from(card.querySelectorAll('[data-testid^="search-result-entry-teaser-attributes-"]'));
-  const attributes: Array<{ value: string; label: string }> = [];
-  for (const row of rows) {
-    const spans = Array.from(row.querySelectorAll('span')) as HTMLElement[];
-    if (spans.length === 0) continue;
-    const value = spans[0]?.innerText?.trim() ?? '';
-    const label = spans[1]?.innerText?.trim() ?? '';
-    if (!value) continue;
-    attributes.push({ value, label });
-  }
-  return attributes;
-}
-
-function extractCardAttributeValue(card: Element, labelNeedles: string[]): string | null {
-  const attrs = extractCardTeaserAttributes(card);
-  const match = attrs.find((attr) => {
-    const label = normalizeText(attr.label);
-    return labelNeedles.some((needle) => label.includes(needle));
-  });
-  return match?.value?.trim() ?? null;
-}
-
-function extractCardYear(card: Element): number | null {
-  const attrs = extractCardTeaserAttributes(card);
-  const ezAttr = attrs.find((attr) => {
-    const label = normalizeText(attr.label);
-    return label.includes('ez') || label.includes('erstzulassung');
-  });
-  if (ezAttr) {
-    const parsed = parseYear(`${ezAttr.value} ${ezAttr.label}`);
-    if (parsed !== null) return parsed;
-  }
-
-  const text = card.textContent ?? '';
-  const match = text.match(/Erstzulassung[^0-9]*(19[8-9]\d|20[0-2]\d|203[0-5])/i);
-  if (match) return Number.parseInt(match[1], 10);
-  return parseYear(text);
-}
-
-function extractCardMileage(card: Element): number | null {
-  const attrs = extractCardTeaserAttributes(card);
-  const kmAttr = attrs.find((attr) => normalizeText(attr.label).includes('km'));
-  if (kmAttr) {
-    const parsed = parseMileageKm(`${kmAttr.value} km`);
-    if (parsed !== null) return parsed;
-  }
-
-  const text = card.textContent ?? '';
-  return parseMileageKm(text);
-}
-
-function extractCardPs(card: Element): number | null {
-  const attrs = extractCardTeaserAttributes(card);
-  const psAttr = attrs.find((attr) => normalizeText(attr.label).includes('ps'));
-  if (psAttr) {
-    const parsed = parsePowerPs(`${psAttr.value} PS`);
-    if (parsed !== null) return parsed;
-  }
-
-  const text = card.textContent ?? '';
-  return parsePowerPs(text);
-}
-
-function extractCardFuel(card: Element): string | null {
-  return extractCardAttributeValue(card, ['treibstoff', 'kraftstoff']);
-}
-
-function extractCardDrivetrain(card: Element): string | null {
-  return extractCardAttributeValue(card, ['antrieb']);
-}
-
-function extractCardTransmission(card: Element): string | null {
-  return extractCardAttributeValue(card, ['getriebe', 'getriebeart']);
-}
-
-function extractSearchListings(): Listing[] {
-  if (!isWillhaben()) return [];
-  const anchors = Array.from(document.querySelectorAll('a[href*="/iad/"]')) as HTMLAnchorElement[];
-  const uniqueUrls = new Map<string, HTMLAnchorElement>();
-  for (const anchor of anchors) {
-    if (!anchor.href) continue;
-    if (!anchor.href.includes('/iad/')) continue;
-    const url = canonicalizeUrl(anchor.href);
-    if (!uniqueUrls.has(url)) uniqueUrls.set(url, anchor);
-  }
-
-  const listings: Listing[] = [];
-  for (const [url, anchor] of uniqueUrls.entries()) {
-    const card = anchor.closest('article, li') ?? anchor.closest('div');
-    const title = card ? extractCardTitle(card) : (anchor.innerText?.trim() ?? null);
-    const price = card ? extractCardPrice(card) : parsePriceEur(anchor.innerText ?? null);
-    const year = card ? extractCardYear(card) : null;
-    const mileage_km = card ? extractCardMileage(card) : null;
-    const ps = card ? extractCardPs(card) : null;
-    const fuel = card ? extractCardFuel(card) : null;
-    const drivetrain = card ? extractCardDrivetrain(card) : null;
-    const transmission = card ? extractCardTransmission(card) : null;
-    const capturedAt = nowIso();
-    const classified = classifyFromTitle(title);
-    listings.push({
-      id: url,
-      url,
-      title,
-      price_eur: price,
-      price_history: price !== null ? [{ price_eur: price, captured_at: capturedAt }] : [],
-      brand: classified.brand,
-      model: classified.model,
-      trim: classified.trim,
-      year,
-      mileage_km,
-      ps,
-      erstzulassung: null,
-      fuel,
-      drivetrain,
-      transmission,
-      captured_at: capturedAt,
-      source: 'search',
-    });
-  }
-  return listings;
-}
 
 async function capture(): Promise<void> {
   const payload: Listing[] = [];
@@ -288,16 +42,6 @@ function formatPercent(value: number | null): string {
   return `${(value * 100).toFixed(1)}%`;
 }
 
-function sanitizeAnalysisFilters(filters: Partial<AnalysisFilters> | null | undefined): AnalysisFilters {
-  const defaults = defaultAnalysisFilters();
-  if (!filters) return defaults;
-  return {
-    matchFuel: filters.matchFuel === true,
-    matchDrivetrain: filters.matchDrivetrain === true,
-    matchTransmission: filters.matchTransmission === true,
-  };
-}
-
 function serializeAnalysisFilters(filters: AnalysisFilters): string {
   return `${filters.matchFuel ? 1 : 0}${filters.matchDrivetrain ? 1 : 0}${filters.matchTransmission ? 1 : 0}`;
 }
@@ -305,17 +49,11 @@ function serializeAnalysisFilters(filters: AnalysisFilters): string {
 let currentAnalysisFilters: AnalysisFilters = defaultAnalysisFilters();
 
 async function loadAnalysisFiltersFromStorage(): Promise<void> {
-  const stored = await browser.storage.local.get(ANALYSIS_FILTERS_STORAGE_KEY);
-  currentAnalysisFilters = sanitizeAnalysisFilters(
-    stored?.[ANALYSIS_FILTERS_STORAGE_KEY] as Partial<AnalysisFilters> | undefined,
-  );
+  currentAnalysisFilters = await loadAnalysisFilters();
 }
 
 async function saveAnalysisFilters(filters: AnalysisFilters): Promise<void> {
-  currentAnalysisFilters = sanitizeAnalysisFilters(filters);
-  await browser.storage.local.set({
-    [ANALYSIS_FILTERS_STORAGE_KEY]: currentAnalysisFilters,
-  });
+  currentAnalysisFilters = await storeAnalysisFilters(filters);
 }
 
 let panelHost: HTMLElement | null = null;
@@ -815,35 +553,6 @@ function ensureBadgeStyles(): void {
   document.head.appendChild(style);
 }
 
-function findPriceElement(card: Element): HTMLElement | null {
-  const selectors = ['[data-testid*="price"]', '[class*="price"]'];
-  for (const selector of selectors) {
-    const el = card.querySelector(selector) as HTMLElement | null;
-    if (el?.innerText?.includes('€')) return el;
-  }
-  const candidates = Array.from(card.querySelectorAll('span, div, p')) as HTMLElement[];
-  return candidates.find((el) => /€/.test(el.innerText ?? '')) ?? null;
-}
-
-function findDetailPriceElement(): HTMLElement | null {
-  const selectors = ['[data-testid*="price"]', '[class*="price"]'];
-  for (const selector of selectors) {
-    const el = document.querySelector(selector) as HTMLElement | null;
-    if (el?.innerText?.includes('€')) return el;
-  }
-  const labelCandidates = Array.from(document.querySelectorAll('span, div, p')) as HTMLElement[];
-  const labelEl = labelCandidates.find((el) => /verkaufspreis/i.test(el.innerText ?? ''));
-  if (labelEl) {
-    const container = labelEl.closest('section, div, li') ?? labelEl.parentElement;
-    if (container) {
-      const valueEl = (Array.from(container.querySelectorAll('span, div, p')) as HTMLElement[])
-        .reverse()
-        .find((el) => /€/.test(el.innerText ?? ''));
-      if (valueEl) return valueEl;
-    }
-  }
-  return labelCandidates.find((el) => /€/.test(el.innerText ?? '')) ?? null;
-}
 
 function getBadgeLabel(dealScore: number | null, notEnough: boolean): { label: string; className: string } {
   if (notEnough || dealScore === null) return { label: 'k.A.', className: 'na' };
@@ -886,11 +595,7 @@ async function renderBadgesForSearch(): Promise<void> {
     });
   }
 
-  const anchors = Array.from(document.querySelectorAll('a[href*="/iad/"]')) as HTMLAnchorElement[];
-  for (const anchor of anchors) {
-    if (!anchor.href?.includes('/iad/')) continue;
-    const url = canonicalizeUrl(anchor.href);
-    const card = anchor.closest('article, li, div');
+  for (const { url, card } of findSearchCards()) {
     if (!card) continue;
     if (card.querySelector('[data-dealgauge-badge="true"]')) continue;
     const priceEl = findPriceElement(card);
