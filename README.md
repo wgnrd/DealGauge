@@ -7,7 +7,7 @@
 
 <p align="center"><img src="./logo.png" alt="DealGauge logo" width="160" /></p>
 
-<!-- TODO: demo GIF here: search page with badges → open a listing → panel -->
+<p align="center"><img src="./docs/demo.gif" alt="DealGauge rating search results on willhaben.at, then showing the analysis panel on a listing" width="800" /><br/><sub>Photos and seller details are blurred.</sub></p>
 
 ## Why I built this
 
