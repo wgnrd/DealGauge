@@ -4,6 +4,7 @@
   import { defaultAnalysisFilters } from '../../lib/types';
   import type { Analysis, AnalysisFilters, Listing } from '../../lib/types';
   import { canonicalizeUrl } from '../../lib/parse';
+  import { confidenceLevel, formatEur, formatPercent } from '../../lib/format';
 
   let totalCount = 0;
   let activeListing: Listing | null = null;
@@ -18,20 +19,6 @@
 
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-  function formatEur(value: number | null): string {
-    if (value === null || !Number.isFinite(value)) return '—';
-    return new Intl.NumberFormat('de-AT', {
-      style: 'currency',
-      currency: 'EUR',
-      maximumFractionDigits: 0,
-    }).format(value);
-  }
-
-  function formatPercent(value: number | null): string {
-    if (value === null || !Number.isFinite(value)) return '—';
-    return `${(value * 100).toFixed(1)}%`;
-  }
-
   function formatText(value: string | null | undefined): string {
     return value ? value : '—';
   }
@@ -39,11 +26,7 @@
   function confidenceLabel(): string {
     if (!analysis || !activeListing) return '—';
     const comps = analysis.comparables_count;
-    const hasYear = !!activeListing.year;
-    const hasMileage = !!activeListing.mileage_km;
-    if (comps >= 25 && hasYear && hasMileage) return `Hoch (${comps})`;
-    if (comps >= 10 && (hasYear || hasMileage)) return `Mittel (${comps})`;
-    return `Niedrig (${comps})`;
+    return `${confidenceLevel(comps, !!activeListing.year, !!activeListing.mileage_km)} (${comps})`;
   }
 
   function formatDate(value: string | null): string {
@@ -51,27 +34,6 @@
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return '—';
     return date.toLocaleString('de-AT', { dateStyle: 'medium', timeStyle: 'short' });
-  }
-
-  function extractNumericListingId(value: string | null | undefined): string | null {
-    if (!value) return null;
-    const matches = value.match(/\d{6,}/g);
-    if (!matches?.length) return null;
-    return matches[matches.length - 1] ?? null;
-  }
-
-  function isSameListing(a: Listing, b: Listing): boolean {
-    if (a.id === b.id) return true;
-    if (a.url && b.url && canonicalizeUrl(a.url) === canonicalizeUrl(b.url)) return true;
-    const aNumericId = extractNumericListingId(a.id) ?? extractNumericListingId(a.url);
-    const bNumericId = extractNumericListingId(b.id) ?? extractNumericListingId(b.url);
-    return !!aNumericId && !!bNumericId && aNumericId === bNumericId;
-  }
-
-  function visibleComparables(): Listing[] {
-    if (!analysis?.comparables?.length || !activeListing) return [];
-    const listing = activeListing;
-    return analysis.comparables.filter((comp) => !isSameListing(comp, listing));
   }
 
   async function onFilterChange(): Promise<void> {
@@ -343,9 +305,9 @@
       <div class="metric-row">
         <span class="label">Vergleichbare Anzeigen</span>
       </div>
-      {#if visibleComparables().length}
+      {#if analysis?.comparables.length}
         <ul>
-          {#each visibleComparables() as comp}
+          {#each analysis.comparables as comp}
             <li>
               <span>
                 <a href={comp.url} target="_blank" rel="noreferrer">

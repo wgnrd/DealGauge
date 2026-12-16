@@ -5,7 +5,7 @@ import type { Analysis, AnalysisFilters, Listing, ListingsMap } from './types';
 const MIN_COMPARABLES_FOR_WEIGHTED_ESTIMATE = 10;
 const TRIM_PERCENT = 0.1;
 
-function extractNumericListingId(value: string | null | undefined): string | null {
+export function extractNumericListingId(value: string | null | undefined): string | null {
   if (!value) return null;
   const matches = value.match(/\d{6,}/g);
   if (!matches?.length) return null;

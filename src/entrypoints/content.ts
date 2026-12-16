@@ -1,4 +1,5 @@
 import { canonicalizeUrl } from '../lib/parse';
+import { confidenceLevel, formatEur, formatPercent } from '../lib/format';
 import {
   buildDetailListing,
   extractSearchListings,
@@ -26,20 +27,6 @@ async function capture(): Promise<void> {
   if (payload.length > 0) {
     await browser.runtime.sendMessage({ type: 'upsert_listings', listings: payload });
   }
-}
-
-function formatEur(value: number | null): string {
-  if (value === null || !Number.isFinite(value)) return '—';
-  return new Intl.NumberFormat('de-AT', {
-    style: 'currency',
-    currency: 'EUR',
-    maximumFractionDigits: 0,
-  }).format(value);
-}
-
-function formatPercent(value: number | null): string {
-  if (value === null || !Number.isFinite(value)) return '—';
-  return `${(value * 100).toFixed(1)}%`;
 }
 
 function escapeHtml(value: unknown): string {
@@ -159,8 +146,7 @@ function renderPanel(data: {
   confidence: string;
 }): void {
   const notEnough = !data.analysis || data.analysis.not_enough_data;
-  const comparables =
-    data.analysis?.comparables?.filter((comp) => canonicalizeUrl(comp.url) !== canonicalizeUrl(data.url)) ?? [];
+  const comparables = data.analysis?.comparables ?? [];
   const cheaperAlternatives = comparables.filter(
     (comp) => comp.price_eur !== null && data.price_eur !== null && comp.price_eur < data.price_eur,
   );
@@ -755,11 +741,11 @@ async function renderPanelForDetail(): Promise<void> {
   const response = await browser.runtime.sendMessage({ type: 'get_analysis', id, filters: currentAnalysisFilters });
   const countResponse = await browser.runtime.sendMessage({ type: 'get_count' });
   if (!response?.listing) return;
-  const comps = response.analysis?.comparables_count ?? 0;
-  const hasYear = !!response.listing.year;
-  const hasMileage = !!response.listing.mileage_km;
-  const confidence =
-    comps >= 25 && hasYear && hasMileage ? 'Hoch' : comps >= 10 && (hasYear || hasMileage) ? 'Mittel' : 'Niedrig';
+  const confidence = confidenceLevel(
+    response.analysis?.comparables_count ?? 0,
+    !!response.listing.year,
+    !!response.listing.mileage_km,
+  );
   renderPanel({
     url: response.listing.url,
     title: response.listing.title,
