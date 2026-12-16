@@ -25,7 +25,7 @@ It only analyzes pages you personally view in the browser — no crawling, no ba
   - Same brand + model + trim bucket
   - Year within ±2 (if both exist)
   - Mileage within ±25% (if both exist)
-  - Expected price = median of comparable prices
+  - Expected price = median of comparable prices if fewer than 10; otherwise a weighted average (closer year/mileage weigh more) after trimming the cheapest and priciest 10%
   - Deal score = (expected − price) / expected
   - If < 10 comparables → “Not enough data”
 - **Price history**

@@ -289,7 +289,7 @@
         <div class="metric-row">
           <span class="label">Abweichung</span>
           <span class="value">
-            {formatEur(analysis?.diff_eur ?? null)} ({formatPercent(analysis?.diff_pct ?? null)})
+            {formatEur(analysis?.diff_eur ?? null)} ({formatPercent(analysis?.deal_score ?? null)})
           </span>
         </div>
         <div class="score">

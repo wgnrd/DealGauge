@@ -39,7 +39,6 @@ export function defaultAnalysisFilters(): AnalysisFilters {
 export type Analysis = {
   expected_price: number | null;
   diff_eur: number | null;
-  diff_pct: number | null;
   deal_score: number | null;
   comparables_count: number;
   comparables: Listing[];

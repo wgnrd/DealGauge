@@ -157,7 +157,6 @@ function renderPanel(data: {
   const root = ensurePanelRoot();
   root.innerHTML = `
     <style>
-      @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;600&display=swap');
       :host { all: initial; }
       .panel {
         font-family: "Manrope", "Segoe UI", system-ui, sans-serif;
@@ -281,7 +280,7 @@ function renderPanel(data: {
               )}</span></div>
               <div class="row"><span class="label">Abweichung</span><span>${formatEur(
                 data.analysis?.diff_eur ?? null,
-              )} (${formatPercent(data.analysis?.diff_pct ?? null)})</span></div>
+              )} (${formatPercent(data.analysis?.deal_score ?? null)})</span></div>
               <div class="score"><span>Angebots-Score</span><span class="${
                 (data.analysis?.deal_score ?? 0) >= 0 ? 'pos' : 'neg'
               }">${formatPercent(data.analysis?.deal_score ?? null)}</span></div>
@@ -580,7 +579,6 @@ async function renderBadgesForSearch(): Promise<void> {
       deal_score: number | null;
       not_enough_data: boolean;
       expected_price: number | null;
-      diff_pct: number | null;
       comparables_count: number;
     }
   >();
@@ -589,7 +587,6 @@ async function renderBadgesForSearch(): Promise<void> {
       deal_score: entry.analysis?.deal_score ?? null,
       not_enough_data: entry.analysis?.not_enough_data ?? true,
       expected_price: entry.analysis?.expected_price ?? null,
-      diff_pct: entry.analysis?.diff_pct ?? null,
       comparables_count: entry.analysis?.comparables_count ?? 0,
     });
   }
@@ -607,7 +604,7 @@ async function renderBadgesForSearch(): Promise<void> {
     badge.textContent = label;
     if (analysis) {
       const expected = formatEur(analysis.expected_price ?? null);
-      const diff = formatPercent(analysis.diff_pct ?? null);
+      const diff = formatPercent(analysis.deal_score ?? null);
       badge.setAttribute(
         'data-tooltip',
         `Erwartet: ${expected}\nAbw.: ${diff}\nVergl.: ${analysis.comparables_count}`,
@@ -713,7 +710,7 @@ async function renderDetailPriceBadge(): Promise<void> {
   badge.style.whiteSpace = 'nowrap';
   badge.textContent = label;
   const expected = formatEur(analysis.expected_price ?? null);
-  const diff = formatPercent(analysis.diff_pct ?? null);
+  const diff = formatPercent(analysis.deal_score ?? null);
   badge.setAttribute('data-tooltip', `Erwartet: ${expected}\nAbw.: ${diff}\nVergl.: ${analysis.comparables_count}`);
   if (labelEl) {
     const container = (

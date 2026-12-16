@@ -1,6 +1,6 @@
 {
-  "name": "wxt-svelte-starter",
-  "description": "manifest.json description",
+  "name": "dealgauge",
+  "description": "Evaluate used car deals on willhaben.at based on pages you view.",
   "private": true,
   "version": "0.0.0",
   "type": "module",

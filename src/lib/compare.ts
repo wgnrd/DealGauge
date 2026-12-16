@@ -5,7 +5,7 @@ import type { Analysis, AnalysisFilters, Listing, ListingsMap } from './types';
 const MIN_COMPARABLES_FOR_WEIGHTED_ESTIMATE = 10;
 const TRIM_PERCENT = 0.1;
 
-export function extractNumericListingId(value: string | null | undefined): string | null {
+function extractNumericListingId(value: string | null | undefined): string | null {
   if (!value) return null;
   const matches = value.match(/\d{6,}/g);
   if (!matches?.length) return null;
@@ -82,12 +82,13 @@ export function findComparables(target: Listing, listings: ListingsMap, filters?
   const targetNumericId = extractNumericListingId(target.id) ?? extractNumericListingId(target.url);
   return Object.values(listings).filter((item) => {
     if (item.id === target.id) return false;
-    if (item.url && target.url && canonicalizeUrl(item.url) === targetCanonicalUrl) return false;
-    const itemNumericId = extractNumericListingId(item.id) ?? extractNumericListingId(item.url);
-    if (itemNumericId && targetNumericId && itemNumericId === targetNumericId) return false;
+    // Cheap model match first, so URL parsing and regexes only run on same-model listings.
     if (!item.brand || !item.model || !target.brand || !target.model) return false;
     if (item.brand !== target.brand || item.model !== target.model) return false;
     if ((item.trim ?? null) !== (target.trim ?? null)) return false;
+    if (item.url && target.url && canonicalizeUrl(item.url) === targetCanonicalUrl) return false;
+    const itemNumericId = extractNumericListingId(item.id) ?? extractNumericListingId(item.url);
+    if (itemNumericId && targetNumericId && itemNumericId === targetNumericId) return false;
     if (!matchesActiveFilters(target, item, activeFilters)) return false;
 
     if (item.year && target.year) {
@@ -139,7 +140,6 @@ export function analyzeListing(target: Listing, listings: ListingsMap, filters?:
     return {
       expected_price: expected,
       diff_eur: null,
-      diff_pct: null,
       deal_score: null,
       comparables_count: comparables.length,
       comparables: ranked.slice(0, 5),
@@ -149,12 +149,10 @@ export function analyzeListing(target: Listing, listings: ListingsMap, filters?:
   }
   const targetPrice = target.price_eur as number;
   const diff = expected - targetPrice;
-  const diffPct = diff / expected;
   return {
     expected_price: expected,
     diff_eur: diff,
-    diff_pct: diffPct,
-    deal_score: diffPct,
+    deal_score: diff / expected,
     comparables_count: comparables.length,
     comparables: ranked.slice(0, 5),
     not_enough_data: false,

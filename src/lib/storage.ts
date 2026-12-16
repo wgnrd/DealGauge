@@ -43,11 +43,6 @@ export function upsertListings(incoming: Listing[]): Promise<ListingsMap> {
   });
 }
 
-export async function countListings(): Promise<number> {
-  const listings = await loadListings();
-  return Object.keys(listings).length;
-}
-
 export async function getListing(id: string): Promise<Listing | null> {
   const listings = await loadListings();
   return listings[id] ?? null;
