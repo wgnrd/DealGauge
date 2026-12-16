@@ -2,7 +2,7 @@
   "name": "dealgauge",
   "description": "Evaluate used car deals on willhaben.at based on pages you view.",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "wxt",
